@@ -19,8 +19,8 @@ function adminOnly(req, res, next) {
   next();
 }
 async function init() {
-  await pool.query('CREATE TABLE IF NOT EXISTS products (id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, price BIGINT NOT NULL DEFAULT 0, category TEXT NOT NULL DEFAULT ''عمومی'', image TEXT NOT NULL DEFAULT '''', description TEXT NOT NULL DEFAULT '''', stock INTEGER NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
-  await pool.query('CREATE TABLE IF NOT EXISTS orders (id BIGSERIAL PRIMARY KEY, customer TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, items JSONB NOT NULL, total BIGINT NOT NULL, status TEXT NOT NULL DEFAULT ''جدید'', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
+  await pool.query("CREATE TABLE IF NOT EXISTS products (id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, price BIGINT NOT NULL DEFAULT 0, category TEXT NOT NULL DEFAULT 'عمومی', image TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', stock INTEGER NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE TABLE IF NOT EXISTS orders (id BIGSERIAL PRIMARY KEY, customer TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, items JSONB NOT NULL, total BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'جدید', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   const count = await pool.query('SELECT COUNT(*)::int AS n FROM products');
   if (!count.rows[0].n) {
     await pool.query('INSERT INTO products(title,price,category,image,description,stock) VALUES ($1,$2,$3,$4,$5,$6),($7,$8,$9,$10,$11,$12),($13,$14,$15,$16,$17,$18)', [
