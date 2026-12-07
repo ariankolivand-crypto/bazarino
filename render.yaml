@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: bazarino
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bazarino-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        sync: false
+
+databases:
+  - name: bazarino-db
+    databaseName: bazarino
+    user: bazarino
+    plan: free
+    region: frankfurt
