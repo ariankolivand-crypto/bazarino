@@ -1,0 +1,85 @@
+const express = require('express');
+const { Pool } = require('pg');
+const crypto = require('crypto');
+const path = require('path');
+const app = express();
+const PORT = process.env.PORT || 10000;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+const SESSION_SECRET = process.env.SESSION_SECRET;
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('localhost') ? { rejectUnauthorized: false } : false });
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static(path.join(__dirname, 'public')));
+function sign(value) { return crypto.createHmac('sha256', SESSION_SECRET || 'missing-secret').update(value).digest('hex'); }
+function adminOnly(req, res, next) {
+  const token = (req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('bz_admin='));
+  if (!token) return res.status(401).json({ error: 'برای ادامه وارد پنل شوید.' });
+  const raw = decodeURIComponent(token.slice(9)), parts = raw.split('.');
+  if (parts.length !== 2 || parts[1] !== sign(parts[0]) || Number(parts[0]) < Date.now()) return res.status(401).json({ error: 'نشست شما منقضی شده است.' });
+  next();
+}
+async function init() {
+  await pool.query('CREATE TABLE IF NOT EXISTS products (id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, price BIGINT NOT NULL DEFAULT 0, category TEXT NOT NULL DEFAULT ''عمومی'', image TEXT NOT NULL DEFAULT '''', description TEXT NOT NULL DEFAULT '''', stock INTEGER NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
+  await pool.query('CREATE TABLE IF NOT EXISTS orders (id BIGSERIAL PRIMARY KEY, customer TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, items JSONB NOT NULL, total BIGINT NOT NULL, status TEXT NOT NULL DEFAULT ''جدید'', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
+  const count = await pool.query('SELECT COUNT(*)::int AS n FROM products');
+  if (!count.rows[0].n) {
+    await pool.query('INSERT INTO products(title,price,category,image,description,stock) VALUES ($1,$2,$3,$4,$5,$6),($7,$8,$9,$10,$11,$12),($13,$14,$15,$16,$17,$18)', [
+      'هدفون بی‌سیم نوا',1290000,'دیجیتال','https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=900&q=85','صدای شفاف، طراحی سبک و شارژدهی مناسب.',12,
+      'چراغ رومیزی مینیمال',690000,'خانه و زندگی','https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=900&q=85','نور گرم برای میز کار و مطالعه.',8,
+      'کوله روزمره',980000,'مد و پوشاک','https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=900&q=85','سبک، جادار و مناسب استفاده روزانه.',15
+    ]);
+  }
+}
+app.get('/api/health', async (req,res) => { try { await pool.query('SELECT 1'); res.json({ok:true,service:'bazarino'}); } catch(e) { res.status(503).json({ok:false}); } });
+app.get('/api/products', async (req,res) => { try { const {rows}=await pool.query('SELECT * FROM products WHERE active=TRUE ORDER BY created_at DESC'); res.json(rows); } catch(e) { res.status(500).json({error:'خطا در دریافت محصولات'}); } });
+app.post('/api/orders', async (req,res) => {
+  const {customer,phone,address,items}=req.body||{};
+  if (!customer||!phone||!address||!Array.isArray(items)||!items.length) return res.status(400).json({error:'اطلاعات سفارش کامل نیست.'});
+  const client=await pool.connect();
+  try {
+    await client.query('BEGIN'); let total=0; const clean=[];
+    for (const item of items) {
+      const q=Math.max(1,Math.min(20,Number(item.quantity)||1));
+      const p=await client.query('SELECT id,title,price,stock FROM products WHERE id=$1 AND active=TRUE FOR UPDATE',[item.id]);
+      if (!p.rowCount||p.rows[0].stock<q) throw new Error('موجودی یکی از محصولات کافی نیست.');
+      const product=p.rows[0]; total+=Number(product.price)*q; clean.push({id:product.id,title:product.title,price:Number(product.price),quantity:q});
+      await client.query('UPDATE products SET stock=stock-$1 WHERE id=$2',[q,item.id]);
+    }
+    const result=await client.query('INSERT INTO orders(customer,phone,address,items,total) VALUES($1,$2,$3,$4,$5) RETURNING id',[customer,phone,address,JSON.stringify(clean),total]);
+    await client.query('COMMIT'); res.status(201).json({ok:true,orderId:result.rows[0].id,total});
+  } catch(e) { await client.query('ROLLBACK'); res.status(400).json({error:e.message||'ثبت سفارش انجام نشد.'}); } finally { client.release(); }
+});
+app.post('/api/admin/login',(req,res)=>{
+  if(!ADMIN_PASSWORD||!SESSION_SECRET) return res.status(503).json({error:'تنظیمات ورود مدیر در سرور کامل نشده است.'});
+  if(!req.body||req.body.password!==ADMIN_PASSWORD) return res.status(401).json({error:'رمز عبور نادرست است.'});
+  const expires=String(Date.now()+8*60*60*1000);
+  res.setHeader('Set-Cookie','bz_admin='+encodeURIComponent(expires+'.'+sign(expires))+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800'); res.json({ok:true});
+});
+app.post('/api/admin/logout',(req,res)=>{res.setHeader('Set-Cookie','bz_admin=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0');res.json({ok:true});});
+app.get('/api/admin/summary',adminOnly,async(req,res)=>{
+  const [p,o,s]=await Promise.all([pool.query('SELECT COUNT(*)::int AS n FROM products'),pool.query('SELECT COUNT(*)::int AS n FROM orders'),pool.query('SELECT COALESCE(SUM(total),0)::bigint AS n FROM orders WHERE status <> $1',['لغو شده'])]);
+  res.json({products:p.rows[0].n,orders:o.rows[0].n,revenue:Number(s.rows[0].n)});
+});
+app.get('/api/admin/products',adminOnly,async(req,res)=>{const {rows}=await pool.query('SELECT * FROM products ORDER BY created_at DESC');res.json(rows);});
+app.post('/api/admin/products',adminOnly,async(req,res)=>{
+  const {title,price,category,image,description,stock,active}=req.body||{};
+  if(!title||!Number.isFinite(Number(price))||Number(price)<0)return res.status(400).json({error:'نام و قیمت معتبر لازم است.'});
+  const {rows}=await pool.query('INSERT INTO products(title,price,category,image,description,stock,active) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[title,price,category||'عمومی',image||'',description||'',Math.max(0,Number(stock)||0),active!==false]);res.status(201).json(rows[0]);
+});
+app.put('/api/admin/products/:id',adminOnly,async(req,res)=>{
+  const {title,price,category,image,description,stock,active}=req.body||{};
+  if(!title||!Number.isFinite(Number(price))||Number(price)<0)return res.status(400).json({error:'نام و قیمت معتبر لازم است.'});
+  const {rows}=await pool.query('UPDATE products SET title=$1,price=$2,category=$3,image=$4,description=$5,stock=$6,active=$7 WHERE id=$8 RETURNING *',[title,price,category||'عمومی',image||'',description||'',Math.max(0,Number(stock)||0),active!==false,req.params.id]);
+  if(!rows.length)return res.status(404).json({error:'محصول پیدا نشد.'});res.json(rows[0]);
+});
+app.delete('/api/admin/products/:id',adminOnly,async(req,res)=>{await pool.query('DELETE FROM products WHERE id=$1',[req.params.id]);res.json({ok:true});});
+app.get('/api/admin/orders',adminOnly,async(req,res)=>{const {rows}=await pool.query('SELECT * FROM orders ORDER BY created_at DESC');res.json(rows);});
+app.patch('/api/admin/orders/:id',adminOnly,async(req,res)=>{
+  const allowed=['در حال آماده‌سازی','ارسال شده','تحویل شده','لغو شده'];
+  if(!allowed.includes(req.body.status))return res.status(400).json({error:'وضعیت سفارش معتبر نیست.'});
+  const {rows}=await pool.query('UPDATE orders SET status=$1 WHERE id=$2 RETURNING *',[req.body.status,req.params.id]);
+  if(!rows.length)return res.status(404).json({error:'سفارش پیدا نشد.'});res.json(rows[0]);
+});
+app.get('/admin',(req,res)=>res.sendFile(path.join(__dirname,'public','admin.html')));
+app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
+init().then(()=>app.listen(PORT,'0.0.0.0',()=>console.log('Bazaarino listening on '+PORT))).catch(e=>{console.error('Database init failed',e);process.exit(1);});
