@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 
-module.exports = function registerPayments({ app, pool, marketplace }) {
+module.exports = function registerPayments({ app, pool, marketplace, adminOnly }) {
+  const bankCardNumber = '6219861835310680';
   const sandbox = process.env.ZARINPAL_SANDBOX !== 'false';
   const apiBase = sandbox ? 'https://sandbox.zarinpal.com' : 'https://payment.zarinpal.com';
   const payBase = sandbox ? 'https://sandbox.zarinpal.com/pg/StartPay/' : 'https://www.zarinpal.com/pg/StartPay/';
@@ -47,6 +48,70 @@ module.exports = function registerPayments({ app, pool, marketplace }) {
 
   app.get('/api/payments/config', (req, res) => {
     res.json({ provider: 'زرین‌پال', configured: Boolean(merchantId), sandbox });
+  });
+
+  app.post('/api/payments/bank-transfer', async (req, res) => {
+    const { customer, phone, address, items } = req.body || {};
+    if (!customer || !phone || !address || !Array.isArray(items) || !items.length || items.length > 30) {
+      return res.status(400).json({ error: 'اطلاعات سفارش کامل نیست.' });
+    }
+    if (String(customer).length > 120 || String(phone).length > 30 || String(address).length > 1000) {
+      return res.status(400).json({ error: 'اطلاعات سفارش بیش از حد مجاز است.' });
+    }
+    await releaseExpired();
+    const client = await pool.connect();
+    let orderId, total;
+    try {
+      await client.query('BEGIN');
+      const quantities = new Map();
+      for (const item of items) {
+        const id = String(item.id || '');
+        const quantity = Math.max(1, Math.min(20, Number(item.quantity) || 1));
+        quantities.set(id, (quantities.get(id) || 0) + quantity);
+      }
+      const clean = [];
+      total = 0;
+      for (const [id, quantity] of quantities) {
+        const found = await client.query(
+          "SELECT id,title,price,discount_price,flash_ends_at,stock FROM products WHERE id=$1 AND active=TRUE AND moderation_status='approved' FOR UPDATE",
+          [id]
+        );
+        if (!found.rowCount || Number(found.rows[0].stock) < quantity) throw new Error('موجودی یکی از محصولات کافی نیست.');
+        const product = found.rows[0];
+        const unitPrice = product.discount_price && product.flash_ends_at && new Date(product.flash_ends_at) > new Date()
+          ? Math.min(Number(product.price), Number(product.discount_price)) : Number(product.price);
+        if (!Number.isSafeInteger(unitPrice) || unitPrice < 0) throw new Error('قیمت یکی از محصولات معتبر نیست.');
+        total += unitPrice * quantity;
+        clean.push({ id: product.id, title: product.title, price: unitPrice, quantity });
+        await client.query('UPDATE products SET stock=stock-$1 WHERE id=$2', [quantity, id]);
+      }
+      if (!Number.isSafeInteger(total) || total < 1) throw new Error('مبلغ سفارش معتبر نیست.');
+      const order = await client.query(
+        "INSERT INTO orders(customer,phone,address,items,total,status,payment_status,payment_gateway) VALUES($1,$2,$3,$4,$5,'در انتظار تأیید واریز','pending','bank_transfer') RETURNING id",
+        [String(customer).trim(), String(phone).trim(), String(address).trim(), JSON.stringify(clean), total]
+      );
+      orderId = order.rows[0].id;
+      await client.query('COMMIT');
+      res.status(201).json({ ok: true, orderId, total, cardNumber: bankCardNumber, paymentMethod: 'کارت‌به‌کارت' });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ error: error.message || 'ثبت سفارش ناموفق بود.' });
+    } finally {
+      client.release();
+    }
+  });
+
+  app.post('/api/admin/orders/:id/confirm-transfer', adminOnly, async (req, res) => {
+    const result = await pool.query(
+      "UPDATE orders SET payment_status='paid', status='جدید' WHERE id=$1 AND payment_gateway='bank_transfer' AND payment_status='pending' RETURNING id,phone",
+      [req.params.id]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: 'سفارش کارت‌به‌کارتِ در انتظار تأیید پیدا نشد.' });
+    if (marketplace?.notify) {
+      try { await marketplace.notify(result.rows[0].phone, 'واریز سفارش تأیید شد', 'پرداخت کارت‌به‌کارت سفارش شماره ' + result.rows[0].id + ' تأیید شد.'); }
+      catch (error) { console.error('Transfer confirmation notification failed:', error.message); }
+    }
+    res.json({ ok: true, orderId: result.rows[0].id });
   });
 
   app.post('/api/payments/zarinpal/request', async (req, res) => {
