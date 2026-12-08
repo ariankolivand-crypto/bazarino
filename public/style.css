@@ -51,3 +51,5 @@ html[data-theme="dark"]{color-scheme:dark;--bz-bg:#101914;--bz-panel:#1c2a22d9;-
 @media(max-width:700px){.mp-stories,.mp-flash,.mp-smart,.mp-advanced,.mp-tools{margin:22px 12px;padding:16px;border-radius:20px}.mp-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.mp-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mp-admin-wallet{grid-template-columns:1fr}.mp-flash-card{align-items:flex-start}.mp-modal-card{padding:18px}}
 html[data-theme="dark"] .mp-stories,html[data-theme="dark"] .mp-flash,html[data-theme="dark"] .mp-smart,html[data-theme="dark"] .mp-advanced,html[data-theme="dark"] .mp-tools{background:rgba(25,27,34,.84);border-color:#343640;color:#f2f2f5}
 html[data-theme="dark"] .mp-flash-card,html[data-theme="dark"] .mp-smart-card,html[data-theme="dark"] .mp-tool-grid button,html[data-theme="dark"] .mp-card-actions button{background:#242630;border-color:#393b46;color:#f2f2f5}
+
+.payment-result-notice{max-width:1180px;margin:18px auto;padding:16px 20px;border:1px solid rgba(30,140,95,.24);border-radius:18px;background:rgba(30,160,110,.09);color:var(--text,#20332b);font-weight:700;line-height:1.8;box-shadow:0 10px 35px rgba(20,50,35,.06)}
