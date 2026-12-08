@@ -85,7 +85,7 @@ app.post('/api/admin/login',(req,res)=>{
 });
 app.post('/api/admin/logout',(req,res)=>{res.setHeader('Set-Cookie','bz_admin=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0');res.json({ok:true});});
 app.get('/api/admin/summary',adminOnly,async(req,res)=>{
-  const [p,o,s,m]=await Promise.all([pool.query('SELECT COUNT(*)::int AS n FROM products'),pool.query('SELECT COUNT(*)::int AS n FROM orders'),pool.query('SELECT COALESCE(SUM(total),0)::bigint AS n FROM orders WHERE status <> $1',['لغو شده']),pool.query('SELECT database_created_at, database_created_at + INTERVAL \'30 days\' AS expires_at FROM site_meta WHERE id=1')]);
+  const [p,o,s,m]=await Promise.all([pool.query('SELECT COUNT(*)::int AS n FROM products'),pool.query('SELECT COUNT(*)::int AS n FROM orders'),pool.query('SELECT COALESCE(SUM(total),0)::bigint AS n FROM orders WHERE payment_status='paid' AND status <> $1',['لغو شده']),pool.query('SELECT database_created_at, database_created_at + INTERVAL \'30 days\' AS expires_at FROM site_meta WHERE id=1')]);
   const meta=m.rows[0];
   res.json({products:p.rows[0].n,orders:o.rows[0].n,revenue:Number(s.rows[0].n),databaseCreatedAt:meta.database_created_at,databaseExpiresAt:meta.expires_at});
 });
@@ -108,7 +108,7 @@ app.get('/api/admin/orders',adminOnly,async(req,res)=>{const {rows}=await pool.q
 app.patch('/api/admin/orders/:id',adminOnly,async(req,res)=>{
   const allowed=['در حال آماده‌سازی','ارسال شده','تحویل شده','لغو شده'];
   if(!allowed.includes(req.body.status))return res.status(400).json({error:'وضعیت سفارش معتبر نیست.'});
-  const {rows}=await pool.query('UPDATE orders SET status=$1 WHERE id=$2 RETURNING *',[req.body.status,req.params.id]);
+  const {rows}=await pool.query('UPDATE orders SET status=$1 WHERE id=$2 AND payment_status='paid' RETURNING *',[req.body.status,req.params.id]);
   if(!rows.length)return res.status(404).json({error:'سفارش پیدا نشد.'}); try { await marketplace.notify(rows[0].phone,'تغییر وضعیت سفارش','وضعیت سفارش شماره '+rows[0].id+' به «'+rows[0].status+'» تغییر کرد.'); } catch (noticeError) { console.error('Status notification failed:',noticeError.message); } res.json(rows[0]);
 });
 app.get('/admin',(req,res)=>res.sendFile(path.join(__dirname,'public','admin.html')));
