@@ -35,6 +35,7 @@ async function init() {
   await marketplace.ready;
   payments = require('./payments')({ app, pool, marketplace });
   await payments.ready;
+  app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
 }
 async function sendExpiryAlerts() {
   if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) return;
@@ -111,5 +112,4 @@ app.patch('/api/admin/orders/:id',adminOnly,async(req,res)=>{
   if(!rows.length)return res.status(404).json({error:'سفارش پیدا نشد.'}); try { await marketplace.notify(rows[0].phone,'تغییر وضعیت سفارش','وضعیت سفارش شماره '+rows[0].id+' به «'+rows[0].status+'» تغییر کرد.'); } catch (noticeError) { console.error('Status notification failed:',noticeError.message); } res.json(rows[0]);
 });
 app.get('/admin',(req,res)=>res.sendFile(path.join(__dirname,'public','admin.html')));
-app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
 init().then(()=>{app.listen(PORT,'0.0.0.0',()=>console.log('Bazaarino listening on '+PORT));sendExpiryAlerts();setInterval(sendExpiryAlerts,6*60*60*1000);}).catch(e=>{console.error('Database init failed',e);process.exit(1);});
