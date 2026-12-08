@@ -60,7 +60,8 @@ async function sendExpiryAlerts() {
     console.log('Database expiry alert sent:',key);
   } catch (error) { console.error('Database expiry alert failed:',error.message); }
 }
-\napp.get('/api/health', async (req,res) => { try { await pool.query('SELECT 1'); res.json({ok:true,service:'bazarino'}); } catch(e) { res.status(503).json({ok:false}); } });
+
+app.get('/api/health', async (req,res) => { try { await pool.query('SELECT 1'); res.json({ok:true,service:'bazarino'}); } catch(e) { res.status(503).json({ok:false}); } });
 app.get('/api/products', async (req,res) => { try { const {rows}=await pool.query('SELECT * FROM products WHERE active=TRUE ORDER BY created_at DESC'); res.json(rows); } catch(e) { res.status(500).json({error:'خطا در دریافت محصولات'}); } });
 app.post('/api/orders', async (req,res) => {
   const {customer,phone,address,items}=req.body||{};
