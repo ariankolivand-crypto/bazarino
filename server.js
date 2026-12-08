@@ -25,14 +25,8 @@ async function init() {
   await pool.query("CREATE TABLE IF NOT EXISTS orders (id BIGSERIAL PRIMARY KEY, customer TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, items JSONB NOT NULL, total BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'جدید', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS site_meta (id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1), database_created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), alert_email TEXT NOT NULL DEFAULT 'ariankolivand@gmail.com')");
   await pool.query("ALTER TABLE site_meta ADD COLUMN IF NOT EXISTS alert_email TEXT NOT NULL DEFAULT 'ariankolivand@gmail.com'");
-  await pool.query("ALTER TABLE site_meta ADD COLUMN IF NOT EXISTS listings_reset BOOLEAN NOT NULL DEFAULT FALSE");
   await pool.query('CREATE TABLE IF NOT EXISTS email_alert_log (alert_key TEXT PRIMARY KEY, sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
   await pool.query('INSERT INTO site_meta(id) VALUES(1) ON CONFLICT (id) DO NOTHING');
-  const reset = await pool.query('UPDATE site_meta SET listings_reset=TRUE WHERE id=1 AND listings_reset=FALSE RETURNING id');
-  if (reset.rowCount) {
-    await pool.query('DELETE FROM products');
-    console.log('Initial listing reset completed; orders were preserved.');
-  }
 }
 async function sendExpiryAlerts() {
   if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) return;
