@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "postinstall": "node --check server.js && node --check marketplace.js && node --check messaging.js && node --check monitoring.js && node --check public/app.js && node --check public/market-features.js && node --check public/ui-enhancements.js && node --check public/marketplace-plus.js && node --check public/admin.js && node --check public/admin-messages.js && node --check public/admin-marketplace.js"
+    "postinstall": "node --check server.js && node --check payments.js && node --check marketplace.js && node --check messaging.js && node --check monitoring.js && node --check public/app.js && node --check public/market-features.js && node --check public/ui-enhancements.js && node --check public/marketplace-plus.js && node --check public/admin.js && node --check public/admin-messages.js && node --check public/admin-marketplace.js"
   },
   "engines": {
     "node": ">=20"
