@@ -21,7 +21,8 @@ function adminOnly(req, res, next) {
 async function init() {
   await pool.query("CREATE TABLE IF NOT EXISTS products (id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, price BIGINT NOT NULL DEFAULT 0, category TEXT NOT NULL DEFAULT 'عمومی', image TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', stock INTEGER NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS orders (id BIGSERIAL PRIMARY KEY, customer TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, items JSONB NOT NULL, total BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'جدید', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
-  await pool.query("CREATE TABLE IF NOT EXISTS site_meta (id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1), database_created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE TABLE IF NOT EXISTS site_meta (id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1), database_created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), alert_email TEXT NOT NULL DEFAULT 'ariankolivand@gmail.com')");
+  await pool.query("ALTER TABLE site_meta ADD COLUMN IF NOT EXISTS alert_email TEXT NOT NULL DEFAULT 'ariankolivand@gmail.com'");
   await pool.query('INSERT INTO site_meta(id) VALUES(1) ON CONFLICT (id) DO NOTHING');
   const count = await pool.query('SELECT COUNT(*)::int AS n FROM products');
   if (!count.rows[0].n) {
@@ -63,6 +64,8 @@ app.get('/api/admin/summary',adminOnly,async(req,res)=>{
   const meta=m.rows[0];
   res.json({products:p.rows[0].n,orders:o.rows[0].n,revenue:Number(s.rows[0].n),databaseCreatedAt:meta.database_created_at,databaseExpiresAt:meta.expires_at});
 });
+app.get('/api/admin/settings',adminOnly,async(req,res)=>{const {rows}=await pool.query('SELECT alert_email FROM site_meta WHERE id=1');res.json({alertEmail:rows[0].alert_email});});
+app.put('/api/admin/settings',adminOnly,async(req,res)=>{const email=String(req.body.alertEmail||'').trim();if(email.length>254||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return res.status(400).json({error:'ایمیل معتبر وارد کنید.'});const {rows}=await pool.query('UPDATE site_meta SET alert_email=$1 WHERE id=1 RETURNING alert_email',[email]);res.json({ok:true,alertEmail:rows[0].alert_email});});
 app.get('/api/admin/products',adminOnly,async(req,res)=>{const {rows}=await pool.query('SELECT * FROM products ORDER BY created_at DESC');res.json(rows);});
 app.post('/api/admin/products',adminOnly,async(req,res)=>{
   const {title,price,category,image,description,stock,active}=req.body||{};
