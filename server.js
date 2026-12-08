@@ -21,6 +21,7 @@ function adminOnly(req, res, next) {
 require('./monitoring')({ app, pool, adminOnly });
 const messagingReady = require('./messaging')({ app, pool, adminOnly });
 let marketplace;
+let payments;
 
 async function init() {
   await pool.query("CREATE TABLE IF NOT EXISTS products (id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, price BIGINT NOT NULL DEFAULT 0, category TEXT NOT NULL DEFAULT 'عمومی', image TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', stock INTEGER NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
@@ -32,6 +33,8 @@ async function init() {
   await messagingReady;
   marketplace = require('./marketplace')({ app, pool, adminOnly });
   await marketplace.ready;
+  payments = require('./payments')({ app, pool, marketplace });
+  await payments.ready;
 }
 async function sendExpiryAlerts() {
   if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) return;
@@ -62,23 +65,7 @@ async function sendExpiryAlerts() {
 
 app.get('/api/health', async (req,res) => { try { await pool.query('SELECT 1'); res.json({ok:true,service:'bazarino'}); } catch(e) { res.status(503).json({ok:false}); } });
 app.get('/api/products', async (req,res) => { try { const {rows}=await pool.query("SELECT p.*,s.display_name AS seller_name,COALESCE(s.verified,FALSE) AS seller_verified FROM products p LEFT JOIN seller_profiles s ON s.id=p.seller_id WHERE p.active=TRUE AND p.moderation_status='approved' ORDER BY p.created_at DESC"); res.json(rows); } catch(e) { res.status(500).json({error:'خطا در دریافت محصولات'}); } });
-app.post('/api/orders', async (req,res) => {
-  const {customer,phone,address,items}=req.body||{};
-  if (!customer||!phone||!address||!Array.isArray(items)||!items.length) return res.status(400).json({error:'اطلاعات سفارش کامل نیست.'});
-  const client=await pool.connect();
-  try {
-    await client.query('BEGIN'); let total=0; const clean=[];
-    for (const item of items) {
-      const q=Math.max(1,Math.min(20,Number(item.quantity)||1));
-      const p=await client.query('SELECT id,title,price,discount_price,flash_ends_at,stock FROM products WHERE id=$1 AND active=TRUE AND moderation_status=\'approved\' FOR UPDATE',[item.id]);
-      if (!p.rowCount||p.rows[0].stock<q) throw new Error('موجودی یکی از محصولات کافی نیست.');
-      const product=p.rows[0]; const unitPrice=product.discount_price&&product.flash_ends_at&&new Date(product.flash_ends_at)>new Date()?Math.min(Number(product.price),Number(product.discount_price)):Number(product.price); total+=unitPrice*q; clean.push({id:product.id,title:product.title,price:unitPrice,quantity:q});
-      await client.query('UPDATE products SET stock=stock-$1 WHERE id=$2',[q,item.id]);
-    }
-    const result=await client.query('INSERT INTO orders(customer,phone,address,items,total) VALUES($1,$2,$3,$4,$5) RETURNING id',[customer,phone,address,JSON.stringify(clean),total]);
-    await client.query('COMMIT'); try { await marketplace.notify(phone,'سفارش ثبت شد','سفارش شماره '+result.rows[0].id+' با موفقیت ثبت شد.'); } catch (noticeError) { console.error('Order notification failed:',noticeError.message); } res.status(201).json({ok:true,orderId:result.rows[0].id,total});
-  } catch(e) { await client.query('ROLLBACK'); res.status(400).json({error:e.message||'ثبت سفارش انجام نشد.'}); } finally { client.release(); }
-});
+app.post('/api/orders', (req,res) => res.status(410).json({error:'برای ثبت سفارش، پرداخت امن بازارینو را استفاده کنید.'}));
 app.get('/api/orders/track',async(req,res)=>{
   const digits=value=>String(value||'').replace(/[۰-۹]/g,ch=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(ch))).replace(/[٠-٩]/g,ch=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch))).replace(/[^0-9]/g,'');
   const id=digits(req.query.id),phone=digits(req.query.phone);
