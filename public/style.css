@@ -53,3 +53,12 @@ html[data-theme="dark"] .mp-stories,html[data-theme="dark"] .mp-flash,html[data-
 html[data-theme="dark"] .mp-flash-card,html[data-theme="dark"] .mp-smart-card,html[data-theme="dark"] .mp-tool-grid button,html[data-theme="dark"] .mp-card-actions button{background:#242630;border-color:#393b46;color:#f2f2f5}
 
 .payment-result-notice{max-width:1180px;margin:18px auto;padding:16px 20px;border:1px solid rgba(30,140,95,.24);border-radius:18px;background:rgba(30,160,110,.09);color:var(--text,#20332b);font-weight:700;line-height:1.8;box-shadow:0 10px 35px rgba(20,50,35,.06)}
+
+/* Bank transfer checkout */
+.bank-transfer-box{margin-top:16px;padding:18px;border:1px solid #dce8dc;border-radius:18px;background:#f4f8f2;color:#2d4637}
+.bank-transfer-box h4{margin:0 0 12px;font-size:17px}
+.bank-transfer-box p{font-size:12px;line-height:2;margin:8px 0}
+.bank-card-number{direction:ltr;text-align:center;letter-spacing:1.5px;font-weight:900;font-size:clamp(20px,5vw,27px);padding:14px 8px;margin:12px 0;background:#fff;border:1px dashed #91ad95;border-radius:13px;color:#214b3b}
+.bank-transfer-warning{color:#8a5a31;background:#fff8e9;padding:10px 12px;border-radius:12px}
+#checkoutMessage .outline-btn{width:100%;margin:4px 0 10px}
+@media(max-width:520px){.bank-transfer-box{padding:14px}.bank-card-number{font-size:21px}}
