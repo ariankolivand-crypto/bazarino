@@ -33,7 +33,7 @@ async function init() {
   await messagingReady;
   marketplace = require('./marketplace')({ app, pool, adminOnly });
   await marketplace.ready;
-  payments = require('./payments')({ app, pool, marketplace });
+  payments = require('./payments')({ app, pool, marketplace, adminOnly });
   await payments.ready;
   app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
 }
