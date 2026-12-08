@@ -59,7 +59,7 @@ app.post('/api/admin/login',(req,res)=>{
 });
 app.post('/api/admin/logout',(req,res)=>{res.setHeader('Set-Cookie','bz_admin=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0');res.json({ok:true});});
 app.get('/api/admin/summary',adminOnly,async(req,res)=>{
-  const [p,o,s,m]=await Promise.all([pool.query('SELECT COUNT(*)::int AS n FROM products'),pool.query('SELECT COUNT(*)::int AS n FROM orders'),pool.query('SELECT COALESCE(SUM(total),0)::bigint AS n FROM orders WHERE status <> $1',['لغو شده']),pool.query('SELECT database_created_at, database_created_at + INTERVAL \'90 days\' AS expires_at FROM site_meta WHERE id=1')]);
+  const [p,o,s,m]=await Promise.all([pool.query('SELECT COUNT(*)::int AS n FROM products'),pool.query('SELECT COUNT(*)::int AS n FROM orders'),pool.query('SELECT COALESCE(SUM(total),0)::bigint AS n FROM orders WHERE status <> $1',['لغو شده']),pool.query('SELECT database_created_at, database_created_at + INTERVAL \'30 days\' AS expires_at FROM site_meta WHERE id=1')]);
   const meta=m.rows[0];
   res.json({products:p.rows[0].n,orders:o.rows[0].n,revenue:Number(s.rows[0].n),databaseCreatedAt:meta.database_created_at,databaseExpiresAt:meta.expires_at});
 });
