@@ -77,10 +77,11 @@ app.post('/api/orders', async (req,res) => {
   } catch(e) { await client.query('ROLLBACK'); res.status(400).json({error:e.message||'ثبت سفارش انجام نشد.'}); } finally { client.release(); }
 });
 app.get('/api/orders/track',async(req,res)=>{
-  const id=String(req.query.id||'').trim(),phone=String(req.query.phone||'').replace(/[\\s-]/g,'');
-  if(!/^\\d{1,18}$/.test(id)||phone.length<7||phone.length>30)return res.status(400).json({error:'شماره سفارش و شماره تماس معتبر وارد کنید.'});
+  const digits=value=>String(value||'').replace(/[۰-۹]/g,ch=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(ch))).replace(/[٠-٩]/g,ch=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch))).replace(/[^0-9]/g,'');
+  const id=digits(req.query.id),phone=digits(req.query.phone);
+  if(!/^\d{1,18}$/.test(id)||phone.length<7||phone.length>15)return res.status(400).json({error:'شماره سفارش و شماره تماس معتبر وارد کنید.'});
   try{
-    const {rows}=await pool.query('SELECT id,status,created_at,items,total FROM orders WHERE id=$1 AND regexp_replace(phone, \'[\\\\s-]\', \'\', \'g\')=$2',[id,phone]);
+    const {rows}=await pool.query("SELECT id,status,created_at,items,total FROM orders WHERE id=$1 AND regexp_replace(phone, '[^0-9]', '', 'g')=$2",[id,phone]);
     if(!rows.length)return res.status(404).json({error:'سفارشی با این شماره و تلفن پیدا نشد.'});
     const o=rows[0];res.json({id:o.id,status:o.status,createdAt:o.created_at,total:Number(o.total),items:o.items});
   }catch(e){res.status(500).json({error:'پیگیری سفارش در حال حاضر ممکن نیست.'});}
