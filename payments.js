@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 
 module.exports = function registerPayments({ app, pool, marketplace }) {
-  const sandbox = process.env.ZARINPAL_SANDBOX === 'true';
+  const sandbox = process.env.ZARINPAL_SANDBOX !== 'false';
   const apiBase = sandbox ? 'https://sandbox.zarinpal.com' : 'https://payment.zarinpal.com';
   const payBase = sandbox ? 'https://sandbox.zarinpal.com/pg/StartPay/' : 'https://www.zarinpal.com/pg/StartPay/';
   const merchantId = process.env.ZARINPAL_MERCHANT_ID;
