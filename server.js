@@ -65,7 +65,7 @@ app.get('/api/admin/summary',adminOnly,async(req,res)=>{
   res.json({products:p.rows[0].n,orders:o.rows[0].n,revenue:Number(s.rows[0].n),databaseCreatedAt:meta.database_created_at,databaseExpiresAt:meta.expires_at});
 });
 app.get('/api/admin/settings',adminOnly,async(req,res)=>{const {rows}=await pool.query('SELECT alert_email FROM site_meta WHERE id=1');res.json({alertEmail:rows[0].alert_email});});
-app.put('/api/admin/settings',adminOnly,async(req,res)=>{const email=String(req.body.alertEmail||'').trim();if(email.length>254||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return res.status(400).json({error:'ایمیل معتبر وارد کنید.'});const {rows}=await pool.query('UPDATE site_meta SET alert_email=$1 WHERE id=1 RETURNING alert_email',[email]);res.json({ok:true,alertEmail:rows[0].alert_email});});
+app.put('/api/admin/settings',adminOnly,async(req,res)=>{const email=String(req.body.alertEmail||'').trim();if(email.length>254||email.split('@').length!==2||!email.split('@')[1].includes('.')||email.includes(' '))return res.status(400).json({error:'ایمیل معتبر وارد کنید.'});const {rows}=await pool.query('UPDATE site_meta SET alert_email=$1 WHERE id=1 RETURNING alert_email',[email]);res.json({ok:true,alertEmail:rows[0].alert_email});});
 app.get('/api/admin/products',adminOnly,async(req,res)=>{const {rows}=await pool.query('SELECT * FROM products ORDER BY created_at DESC');res.json(rows);});
 app.post('/api/admin/products',adminOnly,async(req,res)=>{
   const {title,price,category,image,description,stock,active}=req.body||{};
