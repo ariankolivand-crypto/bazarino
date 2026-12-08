@@ -21,6 +21,8 @@ function adminOnly(req, res, next) {
 async function init() {
   await pool.query("CREATE TABLE IF NOT EXISTS products (id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, price BIGINT NOT NULL DEFAULT 0, category TEXT NOT NULL DEFAULT 'عمومی', image TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', stock INTEGER NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS orders (id BIGSERIAL PRIMARY KEY, customer TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, items JSONB NOT NULL, total BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'جدید', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("CREATE TABLE IF NOT EXISTS site_meta (id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1), database_created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query('INSERT INTO site_meta(id) VALUES(1) ON CONFLICT (id) DO NOTHING');
   const count = await pool.query('SELECT COUNT(*)::int AS n FROM products');
   if (!count.rows[0].n) {
     await pool.query('INSERT INTO products(title,price,category,image,description,stock) VALUES ($1,$2,$3,$4,$5,$6),($7,$8,$9,$10,$11,$12),($13,$14,$15,$16,$17,$18)', [
@@ -57,8 +59,9 @@ app.post('/api/admin/login',(req,res)=>{
 });
 app.post('/api/admin/logout',(req,res)=>{res.setHeader('Set-Cookie','bz_admin=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0');res.json({ok:true});});
 app.get('/api/admin/summary',adminOnly,async(req,res)=>{
-  const [p,o,s]=await Promise.all([pool.query('SELECT COUNT(*)::int AS n FROM products'),pool.query('SELECT COUNT(*)::int AS n FROM orders'),pool.query('SELECT COALESCE(SUM(total),0)::bigint AS n FROM orders WHERE status <> $1',['لغو شده'])]);
-  res.json({products:p.rows[0].n,orders:o.rows[0].n,revenue:Number(s.rows[0].n)});
+  const [p,o,s,m]=await Promise.all([pool.query('SELECT COUNT(*)::int AS n FROM products'),pool.query('SELECT COUNT(*)::int AS n FROM orders'),pool.query('SELECT COALESCE(SUM(total),0)::bigint AS n FROM orders WHERE status <> $1',['لغو شده']),pool.query('SELECT database_created_at, database_created_at + INTERVAL \'90 days\' AS expires_at FROM site_meta WHERE id=1')]);
+  const meta=m.rows[0];
+  res.json({products:p.rows[0].n,orders:o.rows[0].n,revenue:Number(s.rows[0].n),databaseCreatedAt:meta.database_created_at,databaseExpiresAt:meta.expires_at});
 });
 app.get('/api/admin/products',adminOnly,async(req,res)=>{const {rows}=await pool.query('SELECT * FROM products ORDER BY created_at DESC');res.json(rows);});
 app.post('/api/admin/products',adminOnly,async(req,res)=>{
