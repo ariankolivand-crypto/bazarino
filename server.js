@@ -7,7 +7,7 @@ const PORT = process.env.PORT || 10000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('localhost') ? { rejectUnauthorized: false } : false });
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '4mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 function sign(value) { return crypto.createHmac('sha256', SESSION_SECRET || 'missing-secret').update(value).digest('hex'); }
@@ -25,15 +25,13 @@ async function init() {
   await pool.query("CREATE TABLE IF NOT EXISTS orders (id BIGSERIAL PRIMARY KEY, customer TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, items JSONB NOT NULL, total BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'جدید', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS site_meta (id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1), database_created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), alert_email TEXT NOT NULL DEFAULT 'ariankolivand@gmail.com')");
   await pool.query("ALTER TABLE site_meta ADD COLUMN IF NOT EXISTS alert_email TEXT NOT NULL DEFAULT 'ariankolivand@gmail.com'");
+  await pool.query("ALTER TABLE site_meta ADD COLUMN IF NOT EXISTS listings_reset BOOLEAN NOT NULL DEFAULT FALSE");
   await pool.query('CREATE TABLE IF NOT EXISTS email_alert_log (alert_key TEXT PRIMARY KEY, sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
   await pool.query('INSERT INTO site_meta(id) VALUES(1) ON CONFLICT (id) DO NOTHING');
-  const count = await pool.query('SELECT COUNT(*)::int AS n FROM products');
-  if (!count.rows[0].n) {
-    await pool.query('INSERT INTO products(title,price,category,image,description,stock) VALUES ($1,$2,$3,$4,$5,$6),($7,$8,$9,$10,$11,$12),($13,$14,$15,$16,$17,$18)', [
-      'هدفون بی‌سیم نوا',1290000,'دیجیتال','https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=900&q=85','صدای شفاف، طراحی سبک و شارژدهی مناسب.',12,
-      'چراغ رومیزی مینیمال',690000,'خانه و زندگی','https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=900&q=85','نور گرم برای میز کار و مطالعه.',8,
-      'کوله روزمره',980000,'مد و پوشاک','https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=900&q=85','سبک، جادار و مناسب استفاده روزانه.',15
-    ]);
+  const reset = await pool.query('UPDATE site_meta SET listings_reset=TRUE WHERE id=1 AND listings_reset=FALSE RETURNING id');
+  if (reset.rowCount) {
+    await pool.query('DELETE FROM products');
+    console.log('Initial listing reset completed; orders were preserved.');
   }
 }
 async function sendExpiryAlerts() {
