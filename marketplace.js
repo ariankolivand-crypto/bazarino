@@ -194,6 +194,14 @@ module.exports = function attachMarketplace({ app, pool, adminOnly }) {
   app.patch('/api/admin/market/sellers/:id',adminOnly,async(req,res)=>{
     const verified=!!req.body?.verified;const r=await pool.query('UPDATE seller_profiles SET verified=$1 WHERE id=$2 RETURNING id,display_name,phone,verified',[verified,req.params.id]);if(!r.rowCount)return res.status(404).json({error:'فروشنده پیدا نشد.'});await notify(r.rows[0].phone,'وضعیت فروشنده',verified?'حساب فروشندگی شما تأیید شد.':'نشان تأیید فروشندگی شما برداشته شد.');res.json(r.rows[0]);
   });
+  app.patch('/api/admin/market/products/:id/flash',adminOnly,async(req,res)=>{
+    const discount=req.body?.discountPrice===null||req.body?.discountPrice===''?null:Number(req.body.discountPrice);
+    const ends=req.body?.flashEndsAt?new Date(req.body.flashEndsAt):null;
+    const product=await pool.query('SELECT price FROM products WHERE id=$1',[req.params.id]);
+    if(!product.rowCount)return res.status(404).json({error:'محصول پیدا نشد.'});
+    if(discount!==null&&(!Number.isSafeInteger(discount)||discount<=0||discount>=Number(product.rows[0].price)||!ends||Number.isNaN(ends.getTime())||ends<=new Date()))return res.status(400).json({error:'قیمت تخفیف باید کمتر از قیمت اصلی و تاریخ پایان در آینده باشد.'});
+    const r=await pool.query('UPDATE products SET discount_price=$1,flash_ends_at=$2 WHERE id=$3 RETURNING id,title,discount_price,flash_ends_at',[discount,discount===null?null:ends,req.params.id]);res.json(r.rows[0]);
+  });
   app.get('/api/admin/market/pending',adminOnly,async(req,res)=>{const r=await pool.query("SELECT p.*,s.display_name AS seller_name,s.phone AS seller_phone FROM products p LEFT JOIN seller_profiles s ON s.id=p.seller_id WHERE p.moderation_status='pending' ORDER BY p.created_at");res.json(r.rows);});
   app.patch('/api/admin/market/products/:id',adminOnly,async(req,res)=>{
     const status=req.body?.status;if(!['approved','rejected'].includes(status))return res.status(400).json({error:'وضعیت بررسی معتبر نیست.'});
