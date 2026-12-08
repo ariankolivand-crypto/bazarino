@@ -75,7 +75,7 @@ app.post('/api/orders', async (req,res) => {
       await client.query('UPDATE products SET stock=stock-$1 WHERE id=$2',[q,item.id]);
     }
     const result=await client.query('INSERT INTO orders(customer,phone,address,items,total) VALUES($1,$2,$3,$4,$5) RETURNING id',[customer,phone,address,JSON.stringify(clean),total]);
-    await client.query('COMMIT'); await marketplace.notify(phone,'سفارش ثبت شد','سفارش شماره '+result.rows[0].id+' با موفقیت ثبت شد.'); res.status(201).json({ok:true,orderId:result.rows[0].id,total});
+    await client.query('COMMIT'); try { await marketplace.notify(phone,'سفارش ثبت شد','سفارش شماره '+result.rows[0].id+' با موفقیت ثبت شد.'); } catch (noticeError) { console.error('Order notification failed:',noticeError.message); } res.status(201).json({ok:true,orderId:result.rows[0].id,total});
   } catch(e) { await client.query('ROLLBACK'); res.status(400).json({error:e.message||'ثبت سفارش انجام نشد.'}); } finally { client.release(); }
 });
 app.get('/api/orders/track',async(req,res)=>{
@@ -120,7 +120,7 @@ app.patch('/api/admin/orders/:id',adminOnly,async(req,res)=>{
   const allowed=['در حال آماده‌سازی','ارسال شده','تحویل شده','لغو شده'];
   if(!allowed.includes(req.body.status))return res.status(400).json({error:'وضعیت سفارش معتبر نیست.'});
   const {rows}=await pool.query('UPDATE orders SET status=$1 WHERE id=$2 RETURNING *',[req.body.status,req.params.id]);
-  if(!rows.length)return res.status(404).json({error:'سفارش پیدا نشد.'}); await marketplace.notify(rows[0].phone,'تغییر وضعیت سفارش','وضعیت سفارش شماره '+rows[0].id+' به «'+rows[0].status+'» تغییر کرد.'); res.json(rows[0]);
+  if(!rows.length)return res.status(404).json({error:'سفارش پیدا نشد.'}); try { await marketplace.notify(rows[0].phone,'تغییر وضعیت سفارش','وضعیت سفارش شماره '+rows[0].id+' به «'+rows[0].status+'» تغییر کرد.'); } catch (noticeError) { console.error('Status notification failed:',noticeError.message); } res.json(rows[0]);
 });
 app.get('/admin',(req,res)=>res.sendFile(path.join(__dirname,'public','admin.html')));
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
