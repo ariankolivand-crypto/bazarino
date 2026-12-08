@@ -199,6 +199,7 @@ module.exports = function attachMarketplace({ app, pool, adminOnly }) {
     const status=req.body?.status;if(!['approved','rejected'].includes(status))return res.status(400).json({error:'وضعیت بررسی معتبر نیست.'});
     const r=await pool.query('UPDATE products SET moderation_status=$1,active=$2 WHERE id=$3 RETURNING id,title,seller_id',[status,status==='approved',req.params.id]);if(!r.rowCount)return res.status(404).json({error:'آگهی پیدا نشد.'});if(r.rows[0].seller_id){const s=await pool.query('SELECT phone FROM seller_profiles WHERE id=$1',[r.rows[0].seller_id]);if(s.rowCount)await notify(s.rows[0].phone,'نتیجه بررسی آگهی',status==='approved'?'آگهی شما تأیید و منتشر شد.':'آگهی شما تأیید نشد. برای اصلاح آن به پنل فروشنده مراجعه کنید.');}res.json(r.rows[0]);
   });
+  app.post('/api/market/products/:id/view',async(req,res)=>{const r=await pool.query('UPDATE products SET views=views+1 WHERE id=$1 AND active=TRUE',[req.params.id]);res.json({ok:!!r.rowCount});});
   app.get('/api/market/flash-sales',async(req,res)=>{const r=await pool.query("SELECT id,title,price,discount_price,flash_ends_at,image FROM products WHERE active=TRUE AND moderation_status='approved' AND discount_price>0 AND discount_price<price AND flash_ends_at>NOW() ORDER BY flash_ends_at LIMIT 12");res.json(r.rows);});
   return { ready, notify };
 };
