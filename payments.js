@@ -41,7 +41,7 @@ module.exports = function registerPayments({ app, pool, marketplace, adminOnly }
 
   async function releaseExpired() {
     const { rows } = await pool.query(
-      "SELECT id FROM orders WHERE payment_status='pending' AND created_at < NOW() - INTERVAL '30 minutes' ORDER BY id LIMIT 100"
+      "SELECT id FROM orders WHERE payment_status='pending' AND ((payment_gateway='zarinpal' AND created_at < NOW() - INTERVAL '30 minutes') OR (payment_gateway='bank_transfer' AND created_at < NOW() - INTERVAL '24 hours')) ORDER BY id LIMIT 100"
     );
     for (const order of rows) await releaseOrder(order.id, 'پرداخت منقضی شد');
   }
