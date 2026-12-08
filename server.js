@@ -23,6 +23,7 @@ async function init() {
   await pool.query("CREATE TABLE IF NOT EXISTS orders (id BIGSERIAL PRIMARY KEY, customer TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, items JSONB NOT NULL, total BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'جدید', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS site_meta (id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1), database_created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), alert_email TEXT NOT NULL DEFAULT 'ariankolivand@gmail.com')");
   await pool.query("ALTER TABLE site_meta ADD COLUMN IF NOT EXISTS alert_email TEXT NOT NULL DEFAULT 'ariankolivand@gmail.com'");
+  await pool.query('CREATE TABLE IF NOT EXISTS email_alert_log (alert_key TEXT PRIMARY KEY, sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
   await pool.query('INSERT INTO site_meta(id) VALUES(1) ON CONFLICT (id) DO NOTHING');
   const count = await pool.query('SELECT COUNT(*)::int AS n FROM products');
   if (!count.rows[0].n) {
@@ -33,7 +34,33 @@ async function init() {
     ]);
   }
 }
-app.get('/api/health', async (req,res) => { try { await pool.query('SELECT 1'); res.json({ok:true,service:'bazarino'}); } catch(e) { res.status(503).json({ok:false}); } });
+async function sendExpiryAlerts() {
+  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) return;
+  try {
+    const { rows } = await pool.query("SELECT alert_email, database_created_at + INTERVAL '30 days' AS expires_at FROM site_meta WHERE id=1");
+    if (!rows.length) return;
+    const { alert_email, expires_at } = rows[0];
+    const remaining = new Date(expires_at).getTime() - Date.now();
+    const key = remaining <= 0 ? 'expired' : remaining <= 7*86400000 ? '7day' : null;
+    if (!key) return;
+    const exists = await pool.query('SELECT 1 FROM email_alert_log WHERE alert_key=$1',[key]);
+    if (exists.rowCount) return;
+    const expired = key === 'expired';
+    const subject = expired ? 'هشدار بازارینو: مهلت دیتابیس به پایان رسید' : 'هشدار بازارینو: کمتر از ۷ روز تا پایان مهلت دیتابیس';
+    const message = expired
+      ? 'مهلت دیتابیس رایگان بازارینو به پایان رسیده است. لطفاً فوراً وضعیت دیتابیس و امکان دسترسی به اطلاعات را بررسی کنید و به آرین اطلاع دهید.'
+      : 'کمتر از ۷ روز تا پایان مهلت دیتابیس رایگان بازارینو باقی مانده است. برای تهیه نسخه پشتیبان و انتقال دیتابیس اقدام کنید.';
+    const response = await fetch('https://api.resend.com/emails', {
+      method:'POST',
+      headers:{'Authorization':'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({from:process.env.RESEND_FROM_EMAIL,to:[alert_email],subject,text:message})
+    });
+    if (!response.ok) throw new Error('Email provider returned '+response.status+': '+(await response.text()).slice(0,300));
+    await pool.query('INSERT INTO email_alert_log(alert_key) VALUES($1) ON CONFLICT DO NOTHING',[key]);
+    console.log('Database expiry alert sent:',key);
+  } catch (error) { console.error('Database expiry alert failed:',error.message); }
+}
+\napp.get('/api/health', async (req,res) => { try { await pool.query('SELECT 1'); res.json({ok:true,service:'bazarino'}); } catch(e) { res.status(503).json({ok:false}); } });
 app.get('/api/products', async (req,res) => { try { const {rows}=await pool.query('SELECT * FROM products WHERE active=TRUE ORDER BY created_at DESC'); res.json(rows); } catch(e) { res.status(500).json({error:'خطا در دریافت محصولات'}); } });
 app.post('/api/orders', async (req,res) => {
   const {customer,phone,address,items}=req.body||{};
@@ -88,4 +115,4 @@ app.patch('/api/admin/orders/:id',adminOnly,async(req,res)=>{
 });
 app.get('/admin',(req,res)=>res.sendFile(path.join(__dirname,'public','admin.html')));
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
-init().then(()=>app.listen(PORT,'0.0.0.0',()=>console.log('Bazaarino listening on '+PORT))).catch(e=>{console.error('Database init failed',e);process.exit(1);});
+init().then(()=>{app.listen(PORT,'0.0.0.0',()=>console.log('Bazaarino listening on '+PORT));sendExpiryAlerts();setInterval(sendExpiryAlerts,6*60*60*1000);}).catch(e=>{console.error('Database init failed',e);process.exit(1);});
