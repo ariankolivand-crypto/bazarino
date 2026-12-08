@@ -18,6 +18,8 @@ function adminOnly(req, res, next) {
   if (parts.length !== 2 || parts[1] !== sign(parts[0]) || Number(parts[0]) < Date.now()) return res.status(401).json({ error: 'نشست شما منقضی شده است.' });
   next();
 }
+require('./monitoring')({ app, pool, adminOnly });
+
 async function init() {
   await pool.query("CREATE TABLE IF NOT EXISTS products (id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, price BIGINT NOT NULL DEFAULT 0, category TEXT NOT NULL DEFAULT 'عمومی', image TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', stock INTEGER NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS orders (id BIGSERIAL PRIMARY KEY, customer TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, items JSONB NOT NULL, total BIGINT NOT NULL, status TEXT NOT NULL DEFAULT 'جدید', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
