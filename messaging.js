@@ -105,5 +105,5 @@ module.exports = function attachMessaging({ app, pool, adminOnly }) {
     if(!r.rowCount)return res.status(404).json({error:'گفت‌وگو پیدا نشد.'});
     res.json(r.rows[0]);
   });
-  init().catch(e=>console.error('Messaging schema init failed:',e.message));
+  return init();
 };
